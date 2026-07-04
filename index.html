@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ledgerline — Your Spending, Printed</title>
+<style>
+  :root{
+    --counter: #16151a;
+    --counter-2: #1e1c23;
+    --paper: #faf6ea;
+    --paper-dim: #f1ead8;
+    --ink: #221f1c;
+    --ink-soft: #7a7266;
+    --dash: #cdc3a9;
+    --red: #b23b2e;
+    --red-soft: #f1ded9;
+    --green: #2f6d4f;
+    --green-soft: #dee9e1;
+    --amber: #c98a2c;
+    --font-display: 'Arial Black', 'Arial Narrow', Arial, sans-serif;
+    --font-mono: 'Courier New', Courier, monospace;
+  }
+
+  *{ box-sizing:border-box; }
+
+  html,body{
+    margin:0;
+    min-height:100vh;
+    background:
+      radial-gradient(ellipse at 50% -10%, #26232b, var(--counter) 60%);
+    color:var(--ink);
+    font-family:var(--font-mono);
+  }
+
+  /* faint desk texture */
+  body::before{
+    content:'';
+    position:fixed; inset:0;
+    background-image: repeating-linear-gradient(0deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 3px);
+    pointer-events:none;
+    z-index:0;
+  }
+
+  .stage{
+    position:relative;
+    z-index:1;
+    max-width:1040px;
+    margin:0 auto;
+    padding:52px 20px 90px;
+  }
+
+  .masthead{
+    text-align:center;
+    margin-bottom:40px;
+    color:#e9e4d8;
+  }
+  .masthead .eyebrow{
+    font-size:11px;
+    letter-spacing:0.35em;
+    text-transform:uppercase;
+    color:var(--amber);
+    margin-bottom:10px;
+  }
+  .masthead h1{
+    font-family:var(--font-display);
+    font-weight:900;
+    font-size:clamp(30px,5vw,46px);
+    letter-spacing:0.02em;
+    margin:0 0 8px;
+    color:#f6f2e6;
+  }
+  .masthead p{
+    max-width:480px;
+    margin:0 auto;
+    color:#a49b8a;
+    font-size:13.5px;
+    line-height:1.6;
+  }
+
+  /* ===== POS layout: keypad + receipt ===== */
+  .pos{
+    display:flex;
+    gap:34px;
+    align-items:flex-start;
+    justify-content:center;
+    flex-wrap:wrap;
+  }
+
+  /* ---- keypad / register panel ---- */
+  .register{
+    width:330px;
+    background:linear-gradient(180deg, var(--counter-2), #17151b);
+    border:1px solid #302c34;
+    border-radius:16px;
+    padding:22px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.04);
+    color:#e9e4d8;
+  }
+  .register .panel-label{
+    font-size:10.5px;
+    letter-spacing:0.2em;
+    text-transform:uppercase;
+    color:#8f8676;
+    margin-bottom:16px;
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .register .panel-label::before{
+    content:'';
+    width:7px; height:7px; border-radius:50%;
+    background:var(--green);
+    box-shadow:0 0 8px var(--green);
+  }
+
+  .type-toggle{ display:flex; gap:8px; margin-bottom:16px; }
+  .type-toggle button{
+    flex:1;
+    font-family:var(--font-mono);
+    font-weight:700;
+    font-size:12px;
+    text-transform:uppercase;
+    letter-spacing:0.08em;
+    padding:11px 6px;
+    border:1px solid #3a3540;
+    background:#242028;
+    color:#8f8676;
+    cursor:pointer;
+    border-radius:8px;
+    transition:all .15s ease;
+  }
+  .type-toggle button.active[data-type="expense"]{
+    background:var(--red); border-color:var(--red); color:#fff;
+  }
+  .type-toggle button.active[data-type="income"]{
+    background:var(--green); border-color:var(--green); color:#fff;
+  }
+
+  .field{ margin-bottom:14px; }
+  .field label{
+    display:block;
+    font-size:10px;
+    text-transform:uppercase;
+    letter-spacing:0.14em;
+    color:#8f8676;
+    margin-bottom:6px;
+  }
+  input, select{
+    width:100%;
+    font-family:var(--font-mono);
+    font-size:14px;
+    padding:10px 11px;
+    border:1px solid #3a3540;
+    background:#0f0d11;
+    color:#f1ecdf;
+    border-radius:7px;
+  }
+  input:focus, select:focus{
+    outline:none;
+    border-color:var(--amber);
+    box-shadow:0 0 0 3px rgba(201,138,44,0.18);
+  }
+  select{ cursor:pointer; }
+
+  /* the browser's default date-picker icon renders near-black and
+     disappears against this dark input — invert it so it's visible */
+  input[type="date"]::-webkit-calendar-picker-indicator{
+    filter: invert(1) brightness(1.6);
+    cursor: pointer;
+    opacity: 0.9;
+  }
+  input[type="date"]::-webkit-calendar-picker-indicator:hover{
+    opacity: 1;
+  }
+
+  button.submit{
+    width:100%;
+    margin-top:4px;
+    font-family:var(--font-mono);
+    font-weight:700;
+    font-size:14px;
+    letter-spacing:0.05em;
+    padding:13px;
+    background:var(--amber);
+    color:#1c1408;
+    border:none;
+    border-radius:8px;
+    cursor:pointer;
+    text-transform:uppercase;
+  }
+  button.submit:hover{ filter:brightness(1.08); }
+  button.submit:active{ transform:scale(0.98); }
+
+  /* ---- printed receipt ---- */
+  .receipt-holder{
+    width:380px;
+    position:relative;
+  }
+  .receipt{
+    background:var(--paper);
+    color:var(--ink);
+    padding:28px 26px 20px;
+    transform:rotate(-0.5deg);
+    box-shadow:0 25px 60px rgba(0,0,0,0.5);
+    background-image: repeating-linear-gradient(180deg, rgba(0,0,0,0.015) 0px, rgba(0,0,0,0.015) 1px, transparent 1px, transparent 3px);
+  }
+  .zig{
+    height:14px;
+    background:
+      linear-gradient(135deg, var(--paper) 25%, transparent 25%) 0 0,
+      linear-gradient(225deg, var(--paper) 25%, transparent 25%) 0 0;
+    background-size:16px 16px;
+    background-repeat:repeat-x;
+    transform:rotate(-0.5deg);
+  }
+  .zig.bottom{ transform: rotate(-0.5deg) scaleY(-1); }
+
+  .r-head{
+    text-align:center;
+    margin-bottom:14px;
+  }
+  .r-head .logo{
+    font-family:var(--font-display);
+    font-weight:900;
+    font-size:22px;
+    letter-spacing:0.03em;
+  }
+  .r-head .tagline{
+    font-size:10px;
+    letter-spacing:0.18em;
+    text-transform:uppercase;
+    color:var(--ink-soft);
+    margin-top:2px;
+  }
+  .r-meta{
+    font-size:11px;
+    color:var(--ink-soft);
+    display:flex;
+    justify-content:space-between;
+    margin:14px 0;
+  }
+
+  .dashed{ border-top:1px dashed var(--dash); margin:14px 0; }
+
+  .r-section-title{
+    font-size:10.5px;
+    text-transform:uppercase;
+    letter-spacing:0.14em;
+    color:var(--ink-soft);
+    margin-bottom:8px;
+  }
+
+  .line-item{
+    display:flex;
+    align-items:baseline;
+    gap:6px;
+    font-size:13px;
+    margin-bottom:7px;
+  }
+  .line-item .li-label{ white-space:nowrap; max-width:58%; overflow:hidden; text-overflow:ellipsis; }
+  .line-item .li-cat{ color:var(--ink-soft); font-size:10.5px; white-space:nowrap; }
+  .line-item .dots{
+    flex:1;
+    border-bottom:1px dotted #b7ac93;
+    transform:translateY(-3px);
+    margin:0 2px;
+  }
+  .line-item .li-amt{ white-space:nowrap; font-weight:700; }
+  .line-item .li-amt.expense{ color:var(--red); }
+  .line-item .li-amt.income{ color:var(--green); }
+  .line-item .li-del{
+    background:none; border:none; color:#b7ac93; cursor:pointer; font-size:13px; padding:0 0 0 4px;
+  }
+  .line-item .li-del:hover{ color:var(--red); }
+
+  .empty-note{
+    text-align:center;
+    color:var(--ink-soft);
+    font-size:12px;
+    font-style:italic;
+    padding:16px 0;
+  }
+
+  .totals{ margin-top:6px; }
+  .totals .t-row{
+    display:flex; justify-content:space-between;
+    font-size:12.5px; margin-bottom:6px; color:var(--ink-soft);
+  }
+  .totals .t-row .v.income{ color:var(--green); font-weight:700; }
+  .totals .t-row .v.expense{ color:var(--red); font-weight:700; }
+  .totals .grand{
+    display:flex; justify-content:space-between; align-items:center;
+    font-family:var(--font-display);
+    font-size:22px;
+    font-weight:900;
+    margin-top:10px;
+    padding-top:10px;
+    border-top:2px solid var(--ink);
+  }
+
+  .pdf-btn{
+    display:inline-flex;
+    align-items:center;
+    gap:7px;
+    font-family:var(--font-mono);
+    font-weight:700;
+    font-size:11.5px;
+    letter-spacing:0.08em;
+    text-transform:uppercase;
+    padding:9px 16px;
+    border:1px solid var(--ink);
+    background:transparent;
+    color:var(--ink);
+    border-radius:20px;
+    cursor:pointer;
+    transition:all .15s ease;
+  }
+  .pdf-btn:hover{ background:var(--ink); color:var(--paper); }
+  .pdf-btn:disabled{ opacity:0.5; cursor:not-allowed; }
+
+  .filters{
+    display:flex; gap:8px; margin-bottom:12px;
+  }
+  .filters select{
+    font-size:11px;
+    padding:7px 8px;
+    background:var(--paper-dim);
+    color:var(--ink);
+    border-color:var(--dash);
+  }
+
+  .r-footer{
+    text-align:center;
+    font-size:10px;
+    color:var(--ink-soft);
+    letter-spacing:0.08em;
+    margin-top:16px;
+  }
+
+  /* ===== info slip ===== */
+  .info-toggle-wrap{ text-align:center; margin-top:44px; }
+  #infoToggle{
+    font-family:var(--font-mono);
+    font-size:12px;
+    letter-spacing:0.06em;
+    padding:10px 20px;
+    background:transparent;
+    border:1px solid #4a4550;
+    color:#c9c2b0;
+    border-radius:20px;
+    cursor:pointer;
+  }
+  #infoToggle:hover{ border-color:var(--amber); color:var(--amber); }
+
+  #infoPanel{
+    display:none;
+    max-width:420px;
+    margin:22px auto 0;
+    background:var(--paper);
+    color:var(--ink);
+    padding:24px 24px 18px;
+    transform:rotate(0.4deg);
+    box-shadow:0 20px 50px rgba(0,0,0,0.4);
+  }
+  #infoPanel.show{ display:block; }
+  #infoPanel h3{
+    font-family:var(--font-display);
+    font-size:16px;
+    margin:0 0 4px;
+  }
+  #infoPanel h3:not(:first-child){ margin-top:18px; }
+  #infoPanel .tag{
+    display:inline-block;
+    font-size:10px;
+    letter-spacing:0.12em;
+    text-transform:uppercase;
+    color:var(--amber);
+    border:1px solid var(--dash);
+    border-radius:20px;
+    padding:3px 10px;
+    margin-bottom:14px;
+  }
+  #infoPanel p, #infoPanel li{ font-size:13px; line-height:1.65; }
+  #infoPanel ul{ padding-left:18px; margin:8px 0; }
+  #infoPanel li{ margin-bottom:6px; }
+
+  @media (max-width:760px){
+    .pos{ flex-direction:column; align-items:center; }
+    .register, .receipt-holder{ width:100%; max-width:380px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="stage">
+
+  <div class="masthead">
+    <div class="eyebrow">Counter No. 01 — Personal Finance</div>
+    <h1>LEDGERLINE</h1>
+    <p>Every taka in, every taka out — rung up like a purchase and printed as it happens.</p>
+  </div>
+
+  <div class="pos">
+
+    <!-- register / entry panel -->
+    <div class="register">
+      <div class="panel-label">New transaction</div>
+      <form id="entryForm">
+        <div class="type-toggle">
+          <button type="button" data-type="expense" class="active">Expense</button>
+          <button type="button" data-type="income">Income</button>
+        </div>
+
+        <div class="field">
+          <label for="desc">Item / description</label>
+          <input type="text" id="desc" placeholder="e.g. Groceries, Salary" required>
+        </div>
+
+        <div class="field">
+          <label for="amount">Amount (৳)</label>
+          <input type="number" id="amount" step="0.01" min="0.01" placeholder="0.00" required>
+        </div>
+
+        <div class="field">
+          <label for="category">Category</label>
+          <select id="category"></select>
+        </div>
+
+        <div class="field">
+          <label for="date">Date</label>
+          <input type="date" id="date" required>
+        </div>
+
+        <button type="submit" class="submit">Ring it up</button>
+      </form>
+    </div>
+
+    <!-- printed receipt -->
+    <div class="receipt-holder">
+      <div class="zig"></div>
+      <div class="receipt">
+        <div class="r-head">
+          <div class="logo">LEDGERLINE</div>
+          <div class="tagline">Personal Finance Counter</div>
+        </div>
+        <div class="r-meta">
+          <span id="todayDate">—</span>
+          <span id="entryCount">0 items</span>
+        </div>
+        <div class="dashed"></div>
+
+        <div class="r-section-title">Transactions</div>
+        <div class="filters">
+          <select id="filterType">
+            <option value="all">All types</option>
+            <option value="income">Income only</option>
+            <option value="expense">Expense only</option>
+          </select>
+          <select id="filterCategory">
+            <option value="all">All categories</option>
+          </select>
+        </div>
+
+        <div id="entryRows"></div>
+        <div class="empty-note" id="emptyNote" style="display:none;">Nothing rung up yet — add your first item on the left.</div>
+
+        <div class="dashed"></div>
+
+        <div class="dashed"></div>
+        <div class="totals">
+          <div class="t-row"><span>Income</span><span class="v income" id="sumIncome">৳0.00</span></div>
+          <div class="t-row"><span>Expense</span><span class="v expense" id="sumExpense">৳0.00</span></div>
+          <div class="grand"><span>Balance</span><span id="sumBalance">৳0.00</span></div>
+        </div>
+        <div style="text-align:center; margin-top:14px;">
+          <button type="button" class="pdf-btn" id="downloadPdfBtn">⬇ Download PDF</button>
+        </div>
+
+        <div class="r-footer">THANK YOU FOR KEEPING TRACK ✦ NO REFUNDS ON PAST SPENDING</div>
+      </div>
+      <div class="zig bottom"></div>
+    </div>
+
+  </div>
+
+  <div class="info-toggle-wrap">
+    <button id="infoToggle">ⓘ About this ledger / how to use</button>
+  </div>
+  <div id="infoPanel">
+    <span class="tag">Customer copy</span>
+    <h3>What is Ledgerline?</h3>
+    <p>Ledgerline treats your finances like a running receipt. Every expense or income you log gets "rung up" on the register, and the tape on the right prints your line items, a category breakdown, and your running balance in real time.</p>
+
+    <h3>How to use it</h3>
+    <ul>
+      <li>On the register (left), choose <strong>Expense</strong> or <strong>Income</strong>.</li>
+      <li>Fill in the description, amount, category and date, then press <strong>Ring it up</strong>.</li>
+      <li>Your entry prints instantly onto the receipt as a new line item.</li>
+      <li>Use the two dropdowns on the receipt to filter by type or category.</li>
+      <li>Click the ✕ beside any line item to void that transaction.</li>
+      <li>Once you've logged your transactions, press <strong>Download PDF</strong> at the bottom of the receipt to save your full transaction list, totals, and a pie chart of spend by category as a PDF file.</li>
+    </ul>
+
+    <h3>Where your data lives</h3>
+    <p>Everything is saved to your browser's local storage — it stays on this device and is never sent anywhere. Clearing your browser data will clear the tape.</p>
+
+    <h3>Built with</h3>
+    <p>Plain HTML, CSS and JavaScript, with one small external library (jsPDF) used only to generate the downloadable PDF. The receipt's torn edges are pure CSS, and the category pie chart is hand-drawn on a canvas element and embedded into the PDF as an image.</p>
+  </div>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+(function(){
+  "use strict";
+
+  const CATEGORIES = {
+    expense: ['Food','Transport','Rent','Utilities','Shopping','Health','Education','Entertainment','Other'],
+    income: ['Salary','Freelance','Gift','Investment','Other']
+  };
+
+  const CAT_COLORS = {
+    'Food':'#b23b2e','Transport':'#c98a2c','Rent':'#2f6d4f','Utilities':'#4d6a8a',
+    'Shopping':'#7a5a95','Health':'#a8474f','Education':'#3f7a6a','Entertainment':'#b8752f',
+    'Other':'#726a5c','Salary':'#2f6d4f','Freelance':'#4d6a8a','Gift':'#b8752f','Investment':'#3f7a6a'
+  };
+
+  const STORAGE_KEY = 'ledgerline_entries_v1';
+
+  const form = document.getElementById('entryForm');
+  const descInput = document.getElementById('desc');
+  const amountInput = document.getElementById('amount');
+  const categorySelect = document.getElementById('category');
+  const dateInput = document.getElementById('date');
+  const typeButtons = document.querySelectorAll('.type-toggle button');
+  const entryRows = document.getElementById('entryRows');
+  const emptyNote = document.getElementById('emptyNote');
+  const filterType = document.getElementById('filterType');
+  const filterCategory = document.getElementById('filterCategory');
+  const sumBalance = document.getElementById('sumBalance');
+  const sumIncome = document.getElementById('sumIncome');
+  const sumExpense = document.getElementById('sumExpense');
+  const infoToggle = document.getElementById('infoToggle');
+  const infoPanel = document.getElementById('infoPanel');
+  const todayDate = document.getElementById('todayDate');
+  const entryCount = document.getElementById('entryCount');
+  const downloadPdfBtn = document.getElementById('downloadPdfBtn');
+
+  let currentType = 'expense';
+  let entries = [];
+
+  function fmt(n){
+    const sign = n < 0 ? '-' : '';
+    return sign + '৳' + Math.abs(n).toFixed(2);
+  }
+
+  // The ৳ glyph isn't in the standard PDF fonts jsPDF ships with, which is
+  // what was corrupting every amount on the downloaded PDF. PDF text uses
+  // this plain-ASCII version instead; the on-screen receipt keeps the ৳ sign.
+  function pdfFmt(n){
+    const sign = n < 0 ? '-' : '';
+    return sign + 'Tk ' + Math.abs(n).toFixed(2);
+  }
+
+  function loadEntries(){
+    try{
+      const raw = localStorage.getItem(STORAGE_KEY);
+      entries = raw ? JSON.parse(raw) : [];
+    }catch(e){ entries = []; }
+  }
+
+  function saveEntries(){
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+  }
+
+  function populateCategories(){
+    categorySelect.innerHTML = '';
+    CATEGORIES[currentType].forEach(c => {
+      const opt = document.createElement('option');
+      opt.value = c; opt.textContent = c;
+      categorySelect.appendChild(opt);
+    });
+  }
+
+  function populateFilterCategories(){
+    const allCats = new Set();
+    entries.forEach(e => allCats.add(e.category));
+    const prev = filterCategory.value;
+    filterCategory.innerHTML = '<option value="all">All categories</option>';
+    [...allCats].sort().forEach(c => {
+      const opt = document.createElement('option');
+      opt.value = c; opt.textContent = c;
+      filterCategory.appendChild(opt);
+    });
+    if([...allCats].includes(prev)) filterCategory.value = prev;
+  }
+
+  function setType(type){
+    currentType = type;
+    typeButtons.forEach(b => b.classList.toggle('active', b.dataset.type === type));
+    populateCategories();
+  }
+
+  typeButtons.forEach(btn => {
+    btn.addEventListener('click', () => setType(btn.dataset.type));
+  });
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const desc = descInput.value.trim();
+    const amount = parseFloat(amountInput.value);
+    const category = categorySelect.value;
+    const date = dateInput.value;
+    if(!desc || !amount || amount <= 0 || !date) return;
+
+    entries.push({
+      id: Date.now() + Math.random().toString(36).slice(2,7),
+      type: currentType,
+      desc, amount, category, date
+    });
+    saveEntries();
+    render();
+    form.reset();
+    setType(currentType);
+    dateInput.value = todayISO();
+    descInput.focus();
+  });
+
+  function deleteEntry(id){
+    entries = entries.filter(e => e.id !== id);
+    saveEntries();
+    render();
+  }
+
+  function computeTotals(list){
+    let income = 0, expense = 0;
+    list.forEach(e => {
+      if(e.type === 'income') income += e.amount;
+      else expense += e.amount;
+    });
+    return { income, expense, balance: income - expense };
+  }
+
+  function renderSummary(){
+    const { income, expense, balance } = computeTotals(entries);
+    sumIncome.textContent = fmt(income);
+    sumExpense.textContent = fmt(expense);
+    sumBalance.textContent = fmt(balance);
+  }
+
+  function renderTable(){
+    const typeF = filterType.value;
+    const catF = filterCategory.value;
+    let list = entries.slice().sort((a,b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+
+    if(typeF !== 'all') list = list.filter(e => e.type === typeF);
+    if(catF !== 'all') list = list.filter(e => e.category === catF);
+
+    entryRows.innerHTML = '';
+    emptyNote.style.display = list.length ? 'none' : 'block';
+    entryCount.textContent = entries.length + (entries.length === 1 ? ' item' : ' items');
+
+    list.forEach(e => {
+      const row = document.createElement('div');
+      row.className = 'line-item';
+      row.innerHTML = `
+        <span class="li-label">${escapeHtml(e.desc)}</span>
+        <span class="dots"></span>
+        <span class="li-cat">${escapeHtml(e.category)}</span>
+        <span class="li-amt ${e.type}">${e.type === 'expense' ? '-' : '+'}${fmt(e.amount)}</span>
+        <button class="li-del" title="Void this entry" data-id="${e.id}">✕</button>
+      `;
+      entryRows.appendChild(row);
+    });
+
+    entryRows.querySelectorAll('.li-del').forEach(btn => {
+      btn.addEventListener('click', () => deleteEntry(btn.dataset.id));
+    });
+  }
+
+  function escapeHtml(str){
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  // Builds a pie chart of expenses-by-category on an offscreen canvas and
+  // returns it as a PNG data URL, ready to embed in the PDF with addImage.
+  // Returns null when there's no expense data to chart.
+  function buildCategoryPieImage(){
+    const expenseEntries = entries.filter(e => e.type === 'expense');
+    const byCat = {};
+    expenseEntries.forEach(e => { byCat[e.category] = (byCat[e.category]||0) + e.amount; });
+    const cats = Object.keys(byCat).sort((a,b) => byCat[b]-byCat[a]);
+    if(cats.length === 0) return null;
+
+    const total = cats.reduce((s,c) => s + byCat[c], 0);
+    const size = 300;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#faf6ea';
+    ctx.fillRect(0, 0, size, size);
+
+    const cx = size / 2, cy = size / 2, r = size / 2 - 8;
+    let startAngle = -Math.PI / 2;
+
+    cats.forEach(cat => {
+      const slice = (byCat[cat] / total) * Math.PI * 2;
+      const endAngle = startAngle + slice;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, r, startAngle, endAngle);
+      ctx.closePath();
+      ctx.fillStyle = CAT_COLORS[cat] || '#726a5c';
+      ctx.fill();
+      ctx.strokeStyle = '#faf6ea';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      startAngle = endAngle;
+    });
+
+    return {
+      dataUrl: canvas.toDataURL('image/png'),
+      breakdown: cats.map(cat => ({
+        category: cat,
+        amount: byCat[cat],
+        pct: (byCat[cat] / total) * 100,
+        color: CAT_COLORS[cat] || '#726a5c'
+      }))
+    };
+  }
+
+  function render(){
+    populateFilterCategories();
+    renderSummary();
+    renderTable();
+  }
+
+  filterType.addEventListener('change', renderTable);
+  filterCategory.addEventListener('change', renderTable);
+
+  infoToggle.addEventListener('click', () => infoPanel.classList.toggle('show'));
+
+  function downloadPDF(){
+    if(!window.jspdf){
+      alert('The PDF library did not load — check your internet connection and try again.');
+      return;
+    }
+    if(entries.length === 0){
+      alert('Add at least one transaction before downloading a PDF.');
+      return;
+    }
+
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+    const marginX = 48;
+    const pageBottom = 780;
+    let y = 56;
+
+    function checkPage(space){
+      if(y + space > pageBottom){ doc.addPage(); y = 56; }
+    }
+
+    doc.setFont('courier', 'bold');
+    doc.setFontSize(20);
+    doc.text('LEDGERLINE', marginX, y);
+    y += 20;
+    doc.setFontSize(10.5);
+    doc.setFont('courier', 'normal');
+    doc.text('Personal Finance Counter', marginX, y);
+    y += 14;
+    doc.text('Generated ' + new Date().toLocaleString('en-US', { month:'short', day:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' }), marginX, y);
+    y += 18;
+    doc.setLineWidth(0.75);
+    doc.line(marginX, y, 547, y);
+    y += 22;
+
+    const typeF = filterType.value;
+    const catF = filterCategory.value;
+    let list = entries.slice().sort((a,b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+    if(typeF !== 'all') list = list.filter(e => e.type === typeF);
+    if(catF !== 'all') list = list.filter(e => e.category === catF);
+
+    doc.setFont('courier', 'bold');
+    doc.setFontSize(12);
+    doc.text('Transactions (' + list.length + (list.length === 1 ? ' item)' : ' items)'), marginX, y);
+    y += 18;
+
+    doc.setFontSize(9.5);
+    doc.text('DATE', marginX, y);
+    doc.text('DESCRIPTION', marginX + 62, y);
+    doc.text('CATEGORY', marginX + 232, y);
+    doc.text('AMOUNT', 547, y, { align: 'right' });
+    y += 6;
+    doc.setLineWidth(0.5);
+    doc.line(marginX, y, 547, y);
+    y += 14;
+
+    doc.setFont('courier', 'normal');
+    if(list.length === 0){
+      doc.text('No transactions match the current filter.', marginX, y);
+      y += 16;
+    } else {
+      list.forEach(e => {
+        checkPage(16);
+        doc.text(e.date, marginX, y);
+        doc.text(truncateText(e.desc, 26), marginX + 62, y);
+        doc.text(truncateText(e.category, 20), marginX + 232, y);
+        const amtText = (e.type === 'expense' ? '-' : '+') + pdfFmt(e.amount);
+        doc.text(amtText, 547, y, { align: 'right' });
+        y += 15;
+      });
+    }
+
+    y += 8;
+    checkPage(90);
+    doc.setLineWidth(0.75);
+    doc.line(marginX, y, 547, y);
+    y += 22;
+
+    const { income, expense, balance } = computeTotals(entries);
+    doc.setFont('courier', 'bold');
+    doc.setFontSize(11);
+    doc.text('Income', marginX, y);
+    doc.text(pdfFmt(income), 547, y, { align: 'right' });
+    y += 16;
+    doc.text('Expense', marginX, y);
+    doc.text(pdfFmt(expense), 547, y, { align: 'right' });
+    y += 16;
+    doc.setLineWidth(0.75);
+    doc.line(marginX, y, 547, y);
+    y += 18;
+    doc.setFontSize(14);
+    doc.text('Balance', marginX, y);
+    doc.text(pdfFmt(balance), 547, y, { align: 'right' });
+    y += 30;
+
+    // Spend-by-category pie chart
+    const pie = buildCategoryPieImage();
+    if(pie){
+      checkPage(190);
+      doc.setFont('courier', 'bold');
+      doc.setFontSize(12);
+      doc.text('Spend by category', marginX, y);
+      y += 14;
+
+      const imgSize = 150;
+      const imgY = y;
+      doc.addImage(pie.dataUrl, 'PNG', marginX, imgY, imgSize, imgSize);
+
+      let legendX = marginX + imgSize + 26;
+      let legendY = imgY + 8;
+      doc.setFontSize(9.5);
+      pie.breakdown.forEach(row => {
+        checkPage(16);
+        doc.setFillColor(row.color);
+        doc.rect(legendX, legendY - 8, 8, 8, 'F');
+        doc.setFont('courier', 'normal');
+        const label = truncateText(row.category, 16) + '  ' + row.pct.toFixed(0) + '%  ' + pdfFmt(row.amount);
+        doc.text(label, legendX + 13, legendY);
+        legendY += 15;
+      });
+
+      y = Math.max(imgY + imgSize, legendY) + 20;
+      checkPage(20);
+    }
+
+    doc.setFont('courier', 'normal');
+    doc.setFontSize(9);
+    doc.text('THANK YOU FOR KEEPING TRACK — NO REFUNDS ON PAST SPENDING', marginX, y);
+
+    doc.save('ledgerline-' + todayISO() + '.pdf');
+  }
+
+  function truncateText(str, max){
+    if(str.length <= max) return str;
+    return str.slice(0, max - 1) + '…';
+  }
+
+  downloadPdfBtn.addEventListener('click', downloadPDF);
+
+  function todayISO(){
+    const d = new Date();
+    const mm = String(d.getMonth()+1).padStart(2,'0');
+    const dd = String(d.getDate()).padStart(2,'0');
+    return `${d.getFullYear()}-${mm}-${dd}`;
+  }
+
+  function setTodayLabel(){
+    const d = new Date();
+    todayDate.textContent = d.toLocaleDateString('en-US', { month:'short', day:'2-digit', year:'numeric' }) +
+      '  ' + d.toLocaleTimeString('en-US', { hour:'2-digit', minute:'2-digit' });
+  }
+
+  // init
+  loadEntries();
+  setType('expense');
+  dateInput.value = todayISO();
+  setTodayLabel();
+  render();
+})();
+</script>
+
+</body>
+</html>
